@@ -145,7 +145,7 @@ class Tools extends RestCurl
         $operacao = $this->getOperation('emitir_nfse');
         $retorno  = $this->postData($operacao, json_encode($dados));
 
-        return $retorno;
+        return is_array($retorno) ? $retorno : null;
     }
 
     public function cancelaNfse($std)
