@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types = 1);
+
 namespace PauloAK\NfseNacional;
 
 use Exception;
@@ -7,13 +9,38 @@ use PauloAK\NfseNacional\Common\RestBase;
 use NFePHP\Common\Certificate;
 use NFePHP\Common\Exception\SoapException;
 use NFePHP\Common\Signer;
+use RuntimeException;
 
 class RestCurl extends RestBase
 {
-    const URL_SEFIN_HOMOLOGACAO = 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional';
-    const URL_SEFIN_PRODUCAO = 'https://sefin.nfse.gov.br/sefinnacional';
-    const URL_ADN_HOMOLOGACAO = 'https://adn.producaorestrita.nfse.gov.br';
-    const URL_ADN_PRODUCAO = 'https://adn.nfse.gov.br';
+    const DEFAULT_URLS = [
+        "sefin_homologacao" => "https://sefin.producaorestrita.nfse.gov.br/SefinNacional",
+        "sefin_producao" => "https://sefin.nfse.gov.br/sefinnacional",
+        "adn_homologacao" => "https://adn.producaorestrita.nfse.gov.br",
+        "adn_producao" => "https://adn.nfse.gov.br",
+        "nfse_homologacao" => "https://www.producaorestrita.nfse.gov.br/EmissorNacional",
+        "nfse_producao" => "https://www.nfse.gov.br/EmissorNacional"
+    ];
+    const DEFAULT_OPERATIONS = [
+        "consultar_nfse" => "nfse/{chave}",
+        "consultar_dps" => "dps/{chave}",
+        "consultar_eventos" => "nfse/{chave}/eventos/{tipoEvento}/{nSequencial}",
+        "consultar_danfse" => "danfse/{chave}",
+        "consultar_danfse_nfse_certificado" => "Certificado",
+        "consultar_danfse_nfse_download" => "Notas/Download/DANFSe/{chave}",
+        "emitir_nfse" => "nfse",
+        "cancelar_nfse" => "nfse/{chave}/eventos"
+    ];
+    private $urls = [];
+
+    /**
+     * URLs nacionais (sem overrides da prefeitura). As CONSULTAS por chave usam
+     * estas — só a EMISSÃO/CANCELAMENTO podem ir ao endpoint próprio da
+     * prefeitura. Municípios como Americana-SP têm emissor próprio que aceita o
+     * leiaute nacional só na emissão; a consulta segue no Ambiente Nacional.
+     */
+    private array $nationalUrls = [];
+    private $operations = [];
     private mixed $config;
     private string $url_api;
     private $connection_timeout = 30;
@@ -24,36 +51,84 @@ class RestCurl extends RestBase
     public array $soapinfo;
     public string $responseHead;
     public string $responseBody;
-    private string $requestHead;
 
-    protected $canonical = [true, false, null, null];
+    protected $canonical    = [true, false, null, null];
+    private string $cookies = '';
+    private string $temppass = '';
+    private string $security_level = '';
 
     public function __construct(string $config, Certificate $cert)
     {
         parent::__construct($cert);
-        $this->config = json_decode($config);
+        $this->config      = json_decode($config);
         $this->certificate = $cert;
-        //        $this->wsobj = $this->loadWsobj($this->config->cmun);
+        $configFile = __DIR__ . '/../storage/prefeituras.json';
+
+        $this->loadConfigOverrides($configFile, $this->config->prefeitura ?? null);
+    }
+
+    private function loadConfigOverrides($jsonFile, $context): void
+    {
+        $json = json_decode(file_get_contents($jsonFile) ?: "", true);
+
+        if (!is_array($json)) {
+            throw new RuntimeException("JSON inválido em $jsonFile");
+        }
+
+        $contextData = $json[$context] ?? [];
+
+        // URLs nacionais puras (consultas) x URLs com override da prefeitura (emissão).
+        $this->nationalUrls = self::DEFAULT_URLS;
+        $this->urls         = $this->mergeDefaults(self::DEFAULT_URLS, $contextData['urls'] ?? []);
+
+        $this->operations = $this->mergeDefaults(self::DEFAULT_OPERATIONS, $contextData['operations'] ?? []);
+    }
+
+    private function mergeDefaults(array $defaults, array $overrides): array
+    {
+        foreach ($overrides as $key => $value) {
+            if (array_key_exists($key, $defaults)) {
+                $defaults[$key] = $value;
+            }
+        }
+        return $defaults;
+    }
+
+    public function getOperation($operation)
+    {
+        if (!array_key_exists($operation, $this->operations)) {
+            throw new RuntimeException("Operação desconhecida: {$operation}");
+        }
+
+        return $this->operations[$operation];
     }
 
     /**
-     * @param $operacao
-     * @param $data
-     * @param $origem - URL de consulta 1 = Sefin (emissão), 2 = ADN (DANFSe)
+     * Busca dados (CONSULTAS por chave). Usa sempre as URLs do Ambiente Nacional
+     * — nunca o override da prefeitura — pois mesmo municípios com emissor
+     * próprio (ex.: Americana-SP) mantêm as consultas no ambiente nacional.
+     *
+     * @param $origem - 1 = Sefin, 2 = ADN (DANFSe), 3 = NFSE (emissor público)
+     *
      * @return mixed|string
      */
     public function getData($operacao, $data = null, $origem = 1)
     {
         $this->resolveUrl($origem);
         $this->saveTemporarilyKeyFiles();
+
         try {
-            $msgSize = $data ? strlen($data) : 0;
+            $msgSize    = $data ? mb_strlen($data) : 0;
             $parameters = [
-                "Content-Type: application/json;charset=utf-8;",
-                "Content-length: $msgSize"
+                'Content-Type: application/json;charset=utf-8;',
+                "Content-length: $msgSize",
             ];
             $oCurl = curl_init();
-            curl_setopt($oCurl, CURLOPT_URL, $this->url_api . '/' . $operacao);
+            $api_url = $this->url_api;
+            if (strlen($operacao) > 0) {
+                $api_url .= '/' . $operacao;
+            }
+            curl_setopt($oCurl, CURLOPT_URL, $api_url);
             curl_setopt($oCurl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
             curl_setopt($oCurl, CURLOPT_CONNECTTIMEOUT, $this->connection_timeout);
             curl_setopt($oCurl, CURLOPT_TIMEOUT, $this->timeout);
@@ -61,6 +136,7 @@ class RestCurl extends RestBase
             curl_setopt($oCurl, CURLOPT_HTTP_VERSION, $this->httpver);
             curl_setopt($oCurl, CURLOPT_SSL_VERIFYHOST, 0);
             curl_setopt($oCurl, CURLOPT_SSL_VERIFYPEER, 0);
+
             if (!empty($this->security_level)) {
                 curl_setopt($oCurl, CURLOPT_SSL_CIPHER_LIST, "{$this->security_level}");
             }
@@ -75,20 +151,27 @@ class RestCurl extends RestBase
             curl_setopt($oCurl, CURLOPT_SSLVERSION, CURL_SSLVERSION_DEFAULT);
             curl_setopt($oCurl, CURLOPT_SSLCERT, $this->tempdir . $this->certfile);
             curl_setopt($oCurl, CURLOPT_SSLKEY, $this->tempdir . $this->prifile);
+
             if (!empty($this->temppass)) {
                 curl_setopt($oCurl, CURLOPT_KEYPASSWD, $this->temppass);
             }
             curl_setopt($oCurl, CURLOPT_RETURNTRANSFER, 1);
+
             if (!empty($data)) {
                 curl_setopt($oCurl, CURLOPT_POST, 1);
                 curl_setopt($oCurl, CURLOPT_POSTFIELDS, $data);
                 curl_setopt($oCurl, CURLOPT_HTTPHEADER, $parameters);
+            } elseif ($origem === 3 && !empty($this->cookies)) {
+                $parameters[] = 'Cookie: ' . $this->cookies;
+                curl_setopt($oCurl, CURLOPT_HTTPHEADER, $parameters);
             }
-            $response = curl_exec($oCurl);
+            // curl_exec devolve false em timeout ou falha de conexão; quem chama recebe null e lê soaperror.
+            $response = (string) curl_exec($oCurl);
 
-            $this->soaperror = curl_error($oCurl);
+            $this->soaperror      = curl_error($oCurl);
             $this->soaperror_code = curl_errno($oCurl);
-            $ainfo = curl_getinfo($oCurl);
+            $ainfo                = curl_getinfo($oCurl);
+
             if (is_array($ainfo)) {
                 $this->soapinfo = $ainfo;
             }
@@ -97,28 +180,38 @@ class RestCurl extends RestBase
             $contentType = curl_getinfo($oCurl, CURLINFO_CONTENT_TYPE);
             $this->responseHead = trim(substr($response, 0, $headsize));
             $this->responseBody = trim(substr($response, $headsize));
-            if ($contentType == 'application/pdf') {
-                return $this->responseBody;
-            } else {
-                return json_decode($this->responseBody, true);
+            //detecta redirect, conseguiu logar com certificado na origem 3 e pega cookies
+            if ($origem == 3 and $httpcode == 302) {
+                $this->captureCookies($this->responseHead, $origem);
+                return ['sucesso' => true];
             }
+
+            if ('application/pdf' == $contentType) {
+                return $this->responseBody;
+            }
+
+            return json_decode($this->responseBody, true);
+
         } catch (Exception $e) {
             throw SoapException::unableToLoadCurl($e->getMessage());
         }
     }
 
     /**
-     * @param $operacao
-     * @param $data
-     * @param $origem - URL de consulta 1 = Sefin (emissão), 2 = ADN (DANFSe)
+     * Envia dados (EMISSÃO/CANCELAMENTO). Usa as URLs com override da prefeitura
+     * quando o município tem endpoint próprio (ex.: Americana-SP).
+     *
+     * @param $origem - 1 = Sefin (emissão), 2 = ADN, 3 = NFSE
+     *
      * @return mixed|string
      */
     public function postData($operacao, $data, $origem = 1)
     {
-        $this->resolveUrl($origem);
+        $this->resolveUrl($origem, usarOverridePrefeitura: true);
         $this->saveTemporarilyKeyFiles();
+
         try {
-            $msgSize = $data ? strlen($data) : 0;
+            $msgSize    = $data ? mb_strlen($data) : 0;
             $parameters = [
                 //                'Accept: */*; ',
                 'Content-Type: application/json',
@@ -127,7 +220,11 @@ class RestCurl extends RestBase
             ];
             //            $this->requestHead = implode("\n", $parameters);
             $oCurl = curl_init();
-            curl_setopt($oCurl, CURLOPT_URL, $this->url_api . '/' . $operacao);
+            $api_url = $this->url_api;
+            if (strlen($operacao) > 0) {
+                $api_url .= '/' . $operacao;
+            }
+            curl_setopt($oCurl, CURLOPT_URL, $api_url);
             curl_setopt($oCurl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
             curl_setopt($oCurl, CURLOPT_CONNECTTIMEOUT, $this->connection_timeout);
             curl_setopt($oCurl, CURLOPT_TIMEOUT, $this->timeout);
@@ -135,6 +232,7 @@ class RestCurl extends RestBase
             curl_setopt($oCurl, CURLOPT_HTTP_VERSION, $this->httpver);
             curl_setopt($oCurl, CURLOPT_SSL_VERIFYHOST, 0);
             curl_setopt($oCurl, CURLOPT_SSL_VERIFYPEER, 0);
+
             if (!empty($this->security_level)) {
                 curl_setopt($oCurl, CURLOPT_SSL_CIPHER_LIST, "{$this->security_level}");
             }
@@ -142,29 +240,35 @@ class RestCurl extends RestBase
             curl_setopt($oCurl, CURLOPT_SSLVERSION, CURL_SSLVERSION_DEFAULT);
             curl_setopt($oCurl, CURLOPT_SSLCERT, $this->tempdir . $this->certfile);
             curl_setopt($oCurl, CURLOPT_SSLKEY, $this->tempdir . $this->prifile);
+
             if (!empty($this->temppass)) {
                 curl_setopt($oCurl, CURLOPT_KEYPASSWD, $this->temppass);
             }
             curl_setopt($oCurl, CURLOPT_RETURNTRANSFER, 1);
+
             if (!empty($data)) {
                 curl_setopt($oCurl, CURLOPT_POST, 1);
                 curl_setopt($oCurl, CURLOPT_POSTFIELDS, $data);
-                //curl_setopt($oCurl, CURLOPT_POSTFIELDS, http_build_query($data)); // Dados para enviar no POST
+                // curl_setopt($oCurl, CURLOPT_POSTFIELDS, http_build_query($data)); // Dados para enviar no POST
                 curl_setopt($oCurl, CURLOPT_HTTPHEADER, $parameters);
             }
-            $response = curl_exec($oCurl);
+            // curl_exec devolve false em timeout ou falha de conexão; quem chama recebe null e lê soaperror.
+            $response = (string) curl_exec($oCurl);
 
-            $this->soaperror = curl_error($oCurl);
+            $this->soaperror      = curl_error($oCurl);
             $this->soaperror_code = curl_errno($oCurl);
-            $ainfo = curl_getinfo($oCurl);
+            $ainfo                = curl_getinfo($oCurl);
+
             if (is_array($ainfo)) {
                 $this->soapinfo = $ainfo;
             }
             $headsize = curl_getinfo($oCurl, CURLINFO_HEADER_SIZE);
             $httpcode = curl_getinfo($oCurl, CURLINFO_HTTP_CODE);
             curl_close($oCurl);
+            // trim, não mb_trim, que só existe no PHP 8.4. substr, não mb_substr: $headsize é em bytes.
             $this->responseHead = trim(substr($response, 0, $headsize));
             $this->responseBody = trim(substr($response, $headsize));
+
             return json_decode($this->responseBody, true);
         } catch (Exception $e) {
             throw SoapException::unableToLoadCurl($e->getMessage());
@@ -182,10 +286,8 @@ class RestCurl extends RestBase
     }
 
     /**
-     * Sign XML passing in content
-     * @param string $content
-     * @param string $tagname
-     * @param string $mark
+     * Sign XML passing in content.
+     *
      * @return string XML signed
      */
     public function sign(string $content, string $tagname, ?string $mark, $rootname)
@@ -202,26 +304,46 @@ class RestCurl extends RestBase
             $this->canonical,
             $rootname
         );
+
         return $xml;
     }
 
-    private function resolveUrl(int $origem = 0)
+    /**
+     * Resolve a URL base do request.
+     *
+     * @param int  $origem                 1 = SEFIN, 2 = ADN, 3 = NFSE (emissor)
+     * @param bool $usarOverridePrefeitura quando true usa as URLs com override
+     *                                      da prefeitura (EMISSÃO/CANCELAMENTO);
+     *                                      quando false usa as URLs nacionais
+     *                                      (CONSULTAS por chave). Ver
+     *                                      loadConfigOverrides().
+     */
+    private function resolveUrl(int $origem = 0, bool $usarOverridePrefeitura = false): void
     {
-        switch ($origem) {
-            case 1: // SEFIN
-            default:
-                $this->url_api = self::URL_SEFIN_HOMOLOGACAO;
-                if ($this->config->tpamb === 1) {
-                    $this->url_api = self::URL_SEFIN_PRODUCAO;
-                }
-                break;
-            case 2: // ADN
-                $this->url_api = self::URL_ADN_HOMOLOGACAO;
-                if ($this->config->tpamb === 1) {
-                    $this->url_api = self::URL_ADN_PRODUCAO;
-                }
-                break;
+        $urls = $usarOverridePrefeitura ? $this->urls : $this->nationalUrls;
+        $prod = 1 === $this->config->tpamb;
+
+        $this->url_api = match ($origem) {
+            1 => $prod ? $urls['sefin_producao'] : $urls['sefin_homologacao'], // SEFIN
+            2 => $prod ? $urls['adn_producao'] : $urls['adn_homologacao'],     // ADN
+            3 => $prod ? $urls['nfse_producao'] : $urls['nfse_homologacao'],   // NFSE
+            default => throw new RuntimeException("Origem de URL inválida: {$origem}"),
+        };
+    }
+
+    private function captureCookies(string $headers, int $origem): void
+    {
+        if (3 !== $origem) {
+            return;
         }
 
+        if (!preg_match_all('/^Set-Cookie:\s*([^;\r\n]*)/mi', $headers, $matches)) {
+            return;
+        }
+        $cookies = array_map('trim', $matches[1]);
+
+        if (!empty($cookies)) {
+            $this->cookies = implode('; ', $cookies);
+        }
     }
 }

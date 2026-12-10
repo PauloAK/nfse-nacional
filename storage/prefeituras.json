@@ -1,0 +1,35 @@
+{
+    "americana-sp": {
+        "urls": {
+            "sefin_producao": "https://nfse.americana.sp.gov.br/api/adn/dps",
+            "sefin_homologacao": "https://americanahomologacao.nfe.com.br/api/adn/dps"
+        },
+        "operations":{
+            "emitir_nfse" : "recepcao",
+            "cancelar_nfse" : "evento"
+        }
+    },
+    "3501608": {
+        "urls": {
+            "sefin_producao": "https://nfse.americana.sp.gov.br/api/adn/dps",
+            "sefin_homologacao": "https://americanahomologacao.nfe.com.br/api/adn/dps"
+        },
+        "operations":{
+            "emitir_nfse" : "recepcao",
+            "cancelar_nfse" : "evento"
+        }
+    },
+    "3547304": {
+        "urls": {
+            "sefin_producao": "https://nfsesantanadeparnaiba.simplissweb.com.br",
+            "sefin_homologacao": "https://producaorestrita.simplissweb.com.br",
+            "adn_producao": "https://nfsesantanadeparnaiba.simplissweb.com.br",
+            "adn_homologacao": "https://producaorestrita.simplissweb.com.br"
+        },
+        "operations":{
+            "emitir_nfse" : "nfse",
+            "cancelar_nfse" : "nfse/{chave}/eventos",
+            "consultar_danfse": "nfse/{chave}"
+        }
+    }
+}
