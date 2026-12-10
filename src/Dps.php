@@ -179,6 +179,15 @@ class Dps implements DpsInterface
             );
         }
 
+        if ($this->isLayout102()) {
+            $this->dom->addChild(
+                $infdps_inner,
+                'finNFSe',
+                $this->std->infdps->finnfse ?? $this->std->infdps->ibscbs->finnfse ?? null,
+                true
+            );
+        }
+
         if (isset($this->std->infdps->chnfserej)) {
             $this->dom->addChild(
                 $infdps_inner,
@@ -561,6 +570,21 @@ class Dps implements DpsInterface
             }
         }
 
+        if ($this->isLayout102()) {
+            $this->dom->addChild(
+                $infdps_inner,
+                'indDest',
+                $this->std->infdps->inddest ?? $this->std->infdps->ibscbs->inddest ?? null,
+                true
+            );
+
+            $dest = $this->std->infdps->dest ?? $this->std->infdps->ibscbs->dest ?? null;
+
+            if (null !== $dest) {
+                $this->renderDest($infdps_inner, $dest);
+            }
+        }
+
         // TODO Fazer grupo interm
         // if (isset($this->std->interm)) {
         //    $interm_inner = $this->dom->createElement('interm');
@@ -616,12 +640,9 @@ class Dps implements DpsInterface
                 true
             );
         }
-        $this->dom->addChild(
-            $cserv_inner,
-            'xDescServ',
-            $this->std->infdps->serv->cserv->xdescserv,
-            true
-        );
+        if (!$this->isLayout102()) {
+            $this->dom->addChild($cserv_inner, 'xDescServ', $this->std->infdps->serv->cserv->xdescserv, true);
+        }
 
         // cNBS virou minOccurs="0" no XSD oficial v1.01, mas o pacote mantém a
         // emissão sempre: a NBS classifica o serviço para o IBS/CBS e omiti-la por
@@ -641,6 +662,10 @@ class Dps implements DpsInterface
                 $this->std->infdps->serv->cserv->cintcontrib,
                 true
             );
+        }
+
+        if ($this->isLayout102()) {
+            $this->dom->addChild($cserv_inner, 'xDescServ', $this->std->infdps->serv->cserv->xdescserv, true);
         }
 
         // grupo comExt
@@ -666,11 +691,14 @@ class Dps implements DpsInterface
                 $this->std->infdps->serv->comext->tpmoeda
             );
 
-            $this->dom->addChild(
-                $comext_inner,
-                'vServMoeda',
-                $this->std->infdps->serv->comext->vservmoeda
-            );
+            $comext = $this->std->infdps->serv->comext;
+
+            if ($this->isLayout102()) {
+                $this->addOptional($comext_inner, 'nFatura', $comext->nfatura ?? null);
+                $this->addOptional($comext_inner, 'vFatura', $comext->vfatura ?? null);
+            } else {
+                $this->dom->addChild($comext_inner, 'vServMoeda', $comext->vservmoeda);
+            }
 
             $this->dom->addChild(
                 $comext_inner,
@@ -690,27 +718,27 @@ class Dps implements DpsInterface
                 $this->std->infdps->serv->comext->movtempbens
             );
 
-            if (isset($this->std->infdps->serv->comext->ndi)) {
-                $this->dom->addChild(
-                    $comext_inner,
-                    'nDI',
-                    $this->std->infdps->serv->comext->ndi
-                );
-            }
+            $this->addOptional(
+                $comext_inner,
+                $this->isLayout102() ? 'nDUIMP' : 'nDI',
+                $this->isLayout102() ? ($comext->nduimp ?? null) : ($comext->ndi ?? null)
+            );
 
-            if (isset($this->std->infdps->serv->comext->nre)) {
-                $this->dom->addChild(
-                    $comext_inner,
-                    'nRE',
-                    $this->std->infdps->serv->comext->nre
-                );
-            }
+            $this->addOptional(
+                $comext_inner,
+                $this->isLayout102() ? 'nDUE' : 'nRE',
+                $this->isLayout102() ? ($comext->ndue ?? null) : ($comext->nre ?? null)
+            );
 
             $this->dom->addChild(
                 $comext_inner,
                 'mdic',
                 $this->std->infdps->serv->comext->mdic
             );
+
+            if ($this->isLayout102()) {
+                $this->addOptional($comext_inner, 'nContCambio', $comext->ncontcambio ?? null);
+            }
         }
 
         // Monta grupo obra
@@ -1221,24 +1249,17 @@ class Dps implements DpsInterface
             $ibscbs_inner = $this->dom->createElement('IBSCBS');
             $infdps_inner->appendChild($ibscbs_inner);
 
-            $this->dom->addChild(
-                $ibscbs_inner,
-                'finNFSe',
-                $ibscbs->finnfse,
-                true
-            );
-            $this->dom->addChild(
-                $ibscbs_inner,
-                'indFinal',
-                $ibscbs->indfinal,
-                true
-            );
-            $this->dom->addChild(
-                $ibscbs_inner,
-                'cIndOp',
-                $ibscbs->cindop,
-                true
-            );
+            if (!$this->isLayout102()) {
+                $this->dom->addChild($ibscbs_inner, 'finNFSe', $ibscbs->finnfse, true);
+            }
+
+            if (!$this->isLayout102() || isset($ibscbs->indfinal)) {
+                $this->dom->addChild($ibscbs_inner, 'indFinal', $ibscbs->indfinal, true);
+            }
+
+            if (!$this->isLayout102() || isset($ibscbs->cindop)) {
+                $this->dom->addChild($ibscbs_inner, 'cIndOp', $ibscbs->cindop, true);
+            }
 
             if (isset($ibscbs->tpoper)) {
                 $this->dom->addChild(
@@ -1272,150 +1293,11 @@ class Dps implements DpsInterface
                 );
             }
 
-            $this->dom->addChild(
-                $ibscbs_inner,
-                'indDest',
-                $ibscbs->inddest,
-                true
-            );
+            if (!$this->isLayout102()) {
+                $this->dom->addChild($ibscbs_inner, 'indDest', $ibscbs->inddest, true);
 
-            if (isset($ibscbs->dest)) {
-                $dest = $ibscbs->dest;
-
-                $ibscbs_dest_inner = $this->dom->createElement('dest');
-                $ibscbs_inner->appendChild($ibscbs_dest_inner);
-
-                // Identificação: xs:choice — exatamente UM dos quatro.
-                if (isset($dest->cnpj)) {
-                    $this->dom->addChild(
-                        $ibscbs_dest_inner,
-                        'CNPJ',
-                        $dest->cnpj,
-                        true
-                    );
-                } elseif (isset($dest->cpf)) {
-                    $this->dom->addChild(
-                        $ibscbs_dest_inner,
-                        'CPF',
-                        $dest->cpf,
-                        true
-                    );
-                } elseif (isset($dest->nif)) {
-                    $this->dom->addChild(
-                        $ibscbs_dest_inner,
-                        'NIF',
-                        $dest->nif,
-                        true
-                    );
-                } elseif (isset($dest->cnaonif)) {
-                    $this->dom->addChild(
-                        $ibscbs_dest_inner,
-                        'cNaoNIF',
-                        $dest->cnaonif,
-                        true
-                    );
-                }
-
-                $this->dom->addChild(
-                    $ibscbs_dest_inner,
-                    'xNome',
-                    $dest->xnome,
-                    true
-                );
-
-                if (isset($dest->end)) {
-                    $ibscbs_dest_end_inner = $this->dom->createElement('end');
-                    $ibscbs_dest_inner->appendChild($ibscbs_dest_end_inner);
-
-                    // O choice endNac/endExt vem ANTES de xLgr (XSD TCEndereco).
-                    if (isset($dest->end->endnac)) {
-                        $ibscbs_endnac_inner = $this->dom->createElement('endNac');
-                        $ibscbs_dest_end_inner->appendChild($ibscbs_endnac_inner);
-                        $this->dom->addChild(
-                            $ibscbs_endnac_inner,
-                            'cMun',
-                            $dest->end->endnac->cmun,
-                            true
-                        );
-                        $this->dom->addChild(
-                            $ibscbs_endnac_inner,
-                            'CEP',
-                            $dest->end->endnac->cep,
-                            true
-                        );
-                    } elseif (isset($dest->end->endext)) {
-                        $ibscbs_endext_inner = $this->dom->createElement('endExt');
-                        $ibscbs_dest_end_inner->appendChild($ibscbs_endext_inner);
-                        $this->dom->addChild(
-                            $ibscbs_endext_inner,
-                            'cPais',
-                            $dest->end->endext->cpais,
-                            true
-                        );
-                        $this->dom->addChild(
-                            $ibscbs_endext_inner,
-                            'cEndPost',
-                            $dest->end->endext->cendpost,
-                            true
-                        );
-                        $this->dom->addChild(
-                            $ibscbs_endext_inner,
-                            'xCidade',
-                            $dest->end->endext->xcidade,
-                            true
-                        );
-                        $this->dom->addChild(
-                            $ibscbs_endext_inner,
-                            'xEstProvReg',
-                            $dest->end->endext->xestprovreg,
-                            true
-                        );
-                    }
-
-                    $this->dom->addChild(
-                        $ibscbs_dest_end_inner,
-                        'xLgr',
-                        $dest->end->xlgr,
-                        true
-                    );
-                    $this->dom->addChild(
-                        $ibscbs_dest_end_inner,
-                        'nro',
-                        $dest->end->nro,
-                        true
-                    );
-
-                    if (isset($dest->end->xcpl)) {
-                        $this->dom->addChild(
-                            $ibscbs_dest_end_inner,
-                            'xCpl',
-                            $dest->end->xcpl
-                        );
-                    }
-
-                    $this->dom->addChild(
-                        $ibscbs_dest_end_inner,
-                        'xBairro',
-                        $dest->end->xbairro,
-                        true
-                    );
-                }
-
-                // fone/email vêm DEPOIS de <end> (XSD TCRTCInfoDest).
-                if (isset($dest->fone)) {
-                    $this->dom->addChild(
-                        $ibscbs_dest_inner,
-                        'fone',
-                        $dest->fone
-                    );
-                }
-
-                if (isset($dest->email)) {
-                    $this->dom->addChild(
-                        $ibscbs_dest_inner,
-                        'email',
-                        $dest->email
-                    );
+                if (isset($ibscbs->dest)) {
+                    $this->renderDest($ibscbs_inner, $ibscbs->dest);
                 }
             }
 
@@ -1523,23 +1405,12 @@ class Dps implements DpsInterface
                 $ibscbs_valores_trib_inner = $this->dom->createElement('trib');
                 $ibscbs_valores_inner->appendChild($ibscbs_valores_trib_inner);
 
+                $gibscbs                           = $valores->trib->gibscbs;
                 $ibscbs_valores_trib_gibscbs_inner = $this->dom->createElement('gIBSCBS');
-                $ibscbs_valores_trib_inner->appendChild($ibscbs_valores_trib_gibscbs_inner);
+                $classificacao_inner               = $this->isLayout102() ? $ibscbs_valores_trib_inner : $ibscbs_valores_trib_gibscbs_inner;
 
-                $gibscbs = $valores->trib->gibscbs;
-
-                $this->dom->addChild(
-                    $ibscbs_valores_trib_gibscbs_inner,
-                    'CST',
-                    $gibscbs->cst,
-                    true
-                );
-                $this->dom->addChild(
-                    $ibscbs_valores_trib_gibscbs_inner,
-                    'cClassTrib',
-                    $gibscbs->cclasstrib,
-                    true
-                );
+                $this->dom->addChild($classificacao_inner, 'CST', $gibscbs->cst, true);
+                $this->dom->addChild($classificacao_inner, 'cClassTrib', $gibscbs->cclasstrib, true);
 
                 if (isset($gibscbs->ccredpres)) {
                     $this->dom->addChild(
@@ -1590,6 +1461,10 @@ class Dps implements DpsInterface
                         $gibscbs->gdif->pdifcbs,
                         true
                     );
+                }
+
+                if ($ibscbs_valores_trib_gibscbs_inner->hasChildNodes()) {
+                    $ibscbs_valores_trib_inner->appendChild($ibscbs_valores_trib_gibscbs_inner);
                 }
             }
         }
@@ -1993,14 +1868,172 @@ class Dps implements DpsInterface
         }
     }
 
+    /**
+     * Se o documento está sendo montado no leiaute 1.02.
+     */
+    private function isLayout102(): bool
+    {
+        return '1.02' === $this->std->version;
+    }
+
+    /**
+     * Acrescenta o elemento só quando há valor.
+     */
+    private function addOptional(DOMElement $parent, string $name, mixed $value): void
+    {
+        if (null !== $value) {
+            $this->dom->addChild($parent, $name, $value);
+        }
+    }
+
+    /**
+     * Grupo <dest>, o destinatário da operação para o IBS/CBS. Fica em IBSCBS até a 1.01 e em infDPS na 1.02.
+     */
+    private function renderDest(DOMElement $parent, stdClass $dest): void
+    {
+        $ibscbs_dest_inner = $this->dom->createElement('dest');
+        $parent->appendChild($ibscbs_dest_inner);
+
+        // Identificação: xs:choice — exatamente UM dos quatro.
+        if (isset($dest->cnpj)) {
+            $this->dom->addChild(
+                $ibscbs_dest_inner,
+                'CNPJ',
+                $dest->cnpj,
+                true
+            );
+        } elseif (isset($dest->cpf)) {
+            $this->dom->addChild(
+                $ibscbs_dest_inner,
+                'CPF',
+                $dest->cpf,
+                true
+            );
+        } elseif (isset($dest->nif)) {
+            $this->dom->addChild(
+                $ibscbs_dest_inner,
+                'NIF',
+                $dest->nif,
+                true
+            );
+        } elseif (isset($dest->cnaonif)) {
+            $this->dom->addChild(
+                $ibscbs_dest_inner,
+                'cNaoNIF',
+                $dest->cnaonif,
+                true
+            );
+        }
+
+        $this->dom->addChild(
+            $ibscbs_dest_inner,
+            'xNome',
+            $dest->xnome,
+            true
+        );
+
+        if (isset($dest->end)) {
+            $ibscbs_dest_end_inner = $this->dom->createElement('end');
+            $ibscbs_dest_inner->appendChild($ibscbs_dest_end_inner);
+
+            // O choice endNac/endExt vem ANTES de xLgr (XSD TCEndereco).
+            if (isset($dest->end->endnac)) {
+                $ibscbs_endnac_inner = $this->dom->createElement('endNac');
+                $ibscbs_dest_end_inner->appendChild($ibscbs_endnac_inner);
+                $this->dom->addChild(
+                    $ibscbs_endnac_inner,
+                    'cMun',
+                    $dest->end->endnac->cmun,
+                    true
+                );
+                $this->dom->addChild(
+                    $ibscbs_endnac_inner,
+                    'CEP',
+                    $dest->end->endnac->cep,
+                    true
+                );
+            } elseif (isset($dest->end->endext)) {
+                $ibscbs_endext_inner = $this->dom->createElement('endExt');
+                $ibscbs_dest_end_inner->appendChild($ibscbs_endext_inner);
+                $this->dom->addChild(
+                    $ibscbs_endext_inner,
+                    'cPais',
+                    $dest->end->endext->cpais,
+                    true
+                );
+                $this->dom->addChild(
+                    $ibscbs_endext_inner,
+                    'cEndPost',
+                    $dest->end->endext->cendpost,
+                    true
+                );
+                $this->dom->addChild(
+                    $ibscbs_endext_inner,
+                    'xCidade',
+                    $dest->end->endext->xcidade,
+                    true
+                );
+                $this->dom->addChild(
+                    $ibscbs_endext_inner,
+                    'xEstProvReg',
+                    $dest->end->endext->xestprovreg,
+                    true
+                );
+            }
+
+            $this->dom->addChild(
+                $ibscbs_dest_end_inner,
+                'xLgr',
+                $dest->end->xlgr,
+                true
+            );
+            $this->dom->addChild(
+                $ibscbs_dest_end_inner,
+                'nro',
+                $dest->end->nro,
+                true
+            );
+
+            if (isset($dest->end->xcpl)) {
+                $this->dom->addChild(
+                    $ibscbs_dest_end_inner,
+                    'xCpl',
+                    $dest->end->xcpl
+                );
+            }
+
+            $this->dom->addChild(
+                $ibscbs_dest_end_inner,
+                'xBairro',
+                $dest->end->xbairro,
+                true
+            );
+        }
+
+        // fone/email vêm DEPOIS de <end> (XSD TCRTCInfoDest).
+        if (isset($dest->fone)) {
+            $this->dom->addChild(
+                $ibscbs_dest_inner,
+                'fone',
+                $dest->fone
+            );
+        }
+
+        if (isset($dest->email)) {
+            $this->dom->addChild(
+                $ibscbs_dest_inner,
+                'email',
+                $dest->email
+            );
+        }
+    }
+
     private function init(?stdClass $dps = null)
     {
         if (!empty($dps)) {
             $this->std = $this->propertiesToLower($dps);
 
-            if (empty($this->std->version)) {
-                $this->std->version = '1.01';
-            }
+            $this->std->version = (string) ($this->std->version ?? '') ?: '1.01';
             // $ver = str_replace('.', '_', $this->std->version);
             // $this->jsonschema = realpath("../storage/jsonSchemes/v$ver/rps.schema");
             // $this->validInputData();

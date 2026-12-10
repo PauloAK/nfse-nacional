@@ -79,7 +79,13 @@ class RestCurl extends RestBase
 
         // URLs nacionais puras (consultas) x URLs com override da prefeitura (emissão).
         $this->nationalUrls = self::DEFAULT_URLS;
-        $this->urls         = $this->mergeDefaults(self::DEFAULT_URLS, $contextData['urls'] ?? []);
+
+        if ('1.02' === (string) ($this->config->versao ?? '1.01')) {
+            $this->nationalUrls['sefin_producao'] = 'https://sefin.nfse.gov.br/v2';
+            $this->nationalUrls['sefin_homologacao'] = 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional';
+        }
+
+        $this->urls = $this->mergeDefaults($this->nationalUrls, $contextData['urls'] ?? []);
 
         $this->operations = $this->mergeDefaults(self::DEFAULT_OPERATIONS, $contextData['operations'] ?? []);
     }

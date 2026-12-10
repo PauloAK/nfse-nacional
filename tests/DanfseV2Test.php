@@ -472,6 +472,35 @@ endstream#s', $pdf, $fluxos);
         );
     }
 
+    #[Test]
+    public function leOsCamposDoLeiaute102NasNovasPosicoes(): void
+    {
+        $chave = '3170206221122233300018100000000012607000010001AB12';
+        $xml   = strtr($this->xml('nfse_autorizada_uberlandia.xml'), [
+            'NFS31702062211222333000181000000000126070033869468'               => 'NFS' . $chave,
+            '<finNFSe>0</finNFSe>'                                             => '',
+            '<cLocEmi>'                                                        => '<finNFSe>2</finNFSe><cLocEmi>',
+            '<indDest>0</indDest>'                                             => '',
+            '<gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS>' => '<CST>000</CST><cClassTrib>000001</cClassTrib>',
+            '<vBC>'                                                            => '<vCalcAjusteBCIBSCBS>12.34</vCalcAjusteBCIBSCBS><vBC>',
+            '</toma><serv>'                                                    => '</toma><indDest>1</indDest><dest><CPF>12345678909</CPF><xNome>DESTINATARIO</xNome><end><endNac><cMun>3170206</cMun><CEP>38400000</CEP></endNac><xLgr>RUA DO DESTINO</xLgr><nro>80</nro><xBairro>CENTRO</xBairro></end></dest><serv>',
+        ]);
+        $danfse = new DanfseSimples($xml);
+        $dados  = $danfse->dadosDaNota();
+
+        // Só o 0 existe no XSD atual; o 2 distingue o valor lido do padrão.
+        $this->assertSame('2', $dados['infNfse']['finalidade']);
+        $this->assertSame(12.34, $dados['ibsCbs']['valor_reembolso']);
+        $this->assertSame('000', $dados['ibsCbs']['cst']);
+        $this->assertSame('000001', $dados['ibsCbs']['classificacao_tributaria']);
+        $this->assertSame('DESTINATARIO', $dados['destinatario']['razao_social']);
+        $this->assertSame('RUA DO DESTINO', $dados['destinatario']['endereco']['logradouro']);
+        $this->assertStringEndsWith(
+            '&chave=' . $chave,
+            (new \ReflectionMethod($danfse, 'urlConsultaPublica'))->invoke($danfse)
+        );
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Helpers
