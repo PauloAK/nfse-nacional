@@ -30,7 +30,7 @@ final class ForkTest extends TestCase
         }, E_USER_WARNING);
 
         try {
-            $dps = new Dps($this->dps());
+            $dps = new Dps($this->dps('2027-01-02'));
             $dps->render();
             $this->assertCount(1, $avisos);
 
@@ -60,16 +60,30 @@ final class ForkTest extends TestCase
         }
 
         $this->assertNull($tools->consultarDpsChave('1'));
-        $this->assertNull($tools->postData('nfse', '{}'));
+        $this->assertNull($tools->enviaDps((new Dps($this->dps()))->render()));
         $this->assertNotSame(0, $tools->soaperror_code);
     }
 
-    private function dps(): stdClass
+    #[Test]
+    public function oEComercialSaiEscapadoUmaVezSo(): void
+    {
+        $std = $this->dps();
+        $std->infDPS->toma = (object) ['CPF' => '12345678909', 'xNome' => 'Silva & Filhos', 'end' => (object) ['xLgr' => 'Rua A &amp; B', 'nro' => '1', 'xBairro' => 'Centro', 'endNac' => (object) ['cMun' => '4311403', 'CEP' => '95900000']]];
+        $dps = new Dps($std);
+        $xml = $dps->render($std);
+
+        $this->assertStringContainsString('<xNome>Silva &amp; Filhos</xNome>', $xml);
+        $this->assertStringContainsString('<xLgr>Rua A &amp; B</xLgr>', $xml);
+    }
+
+    private function dps(string $competencia = '2026-09-15'): stdClass
     {
         return json_decode(json_encode(['infDPS' => [
-            'tpAmb' => 2, 'dhEmi' => '2027-01-02T12:00:00-03:00', 'verAplic' => '1', 'serie' => 1, 'nDPS' => 1,
-            'dCompet' => '2027-01-02', 'tpEmit' => 1, 'cLocEmi' => '4311403', 'prest' => ['CNPJ' => '12345678000195'],
-            'serv' => ['cServ' => ['cTribNac' => '010501', 'xDescServ' => 'Licença']],
+            'tpAmb' => 2, 'dhEmi' => $competencia . 'T12:00:00-03:00', 'verAplic' => '1', 'serie' => 1, 'nDPS' => 1,
+            'dCompet' => $competencia, 'tpEmit' => 1, 'cLocEmi' => '4311403',
+            'prest' => ['CNPJ' => '12345678000195', 'regTrib' => ['opSimpNac' => 3, 'regApTribSN' => 1, 'regEspTrib' => 0]],
+            'serv' => ['locPrest' => ['cLocPrestacao' => '4311403'], 'cServ' => ['cTribNac' => '010501', 'xDescServ' => 'Licença', 'cNBS' => '111032200']],
+            'valores' => ['vServPrest' => ['vServ' => '10.00'], 'trib' => ['tribMun' => ['tribISSQN' => 1, 'tpRetISSQN' => 1], 'totTrib' => ['pTotTribSN' => '6.00']]],
         ]]));
     }
 

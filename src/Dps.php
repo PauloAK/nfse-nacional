@@ -71,7 +71,7 @@ class Dps implements DpsInterface
     }
 
     /**
-     * Mudar todas proprioedades da stdClass para minúsculas.
+     * Mudar todas proprioedades da stdClass para minúsculas e escapar os textos para XML.
      *
      * @return stdClass
      */
@@ -83,6 +83,8 @@ class Dps implements DpsInterface
         foreach ($properties as $key => $value) {
             if ($value instanceof stdClass) {
                 $value = self::propertiesToLower($value);
+            } elseif (is_string($value)) {
+                $value = self::escapar($value);
             } elseif (is_array($value)) {
                 // Grupos repetíveis (gRefNFSe/refNFSe, gReeRepRes/documentos) chegam
                 // como array de objetos; sem descer aqui, as chaves ficariam em
@@ -90,7 +92,7 @@ class Dps implements DpsInterface
                 $value = array_map(
                     static fn ($item) => $item instanceof stdClass
                         ? self::propertiesToLower($item)
-                        : $item,
+                        : (is_string($item) ? self::escapar($item) : $item),
                     $value
                 );
             }
@@ -99,6 +101,15 @@ class Dps implements DpsInterface
         }
 
         return $clone;
+    }
+
+    /**
+     * DOMDocument::createElement lê o texto como XML: um "&" solto, comum em razão
+     * social, gera um warning e deixa a tag vazia. Entidades já escapadas são mantidas.
+     */
+    private static function escapar(string $texto): string
+    {
+        return htmlspecialchars($texto, ENT_XML1 | ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
     }
 
     public function render(?stdClass $std = null)

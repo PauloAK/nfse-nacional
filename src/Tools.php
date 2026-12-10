@@ -104,7 +104,7 @@ class Tools extends RestCurl
      *
      * @param string $chave
      *
-     * @return array|binary|null
+     * @return array|string|null O PDF, um array com 'erro', ou null sem documento.
      */
     public function consultarDanfseNfse($chave)
     {
@@ -116,18 +116,19 @@ class Tools extends RestCurl
             $retorno  = $this->getData($operacao, null, 3);
         }
 
-        if (isset($retorno['erro'])) {
-            return $retorno;
-        }
-
-        if ($retorno) {
-            return $retorno;
-        }
-
-        return null;
+        // Um segundo redirect devolve ['sucesso' => true], que não é PDF nem erro.
+        return is_string($retorno) || isset($retorno['erro']) ? $retorno : null;
     }
 
-    public function enviaDps($content): array
+    /**
+     * Assina e transmite a DPS.
+     *
+     * Null significa que não houve resposta legível: a nota pode ter sido emitida,
+     * e quem chama deve conferir com consultarDpsChave().
+     *
+     * @throws SchemaValidationException Quando o XML não bate com o XSD; nada é transmitido.
+     */
+    public function enviaDps($content): ?array
     {
         // Valida ANTES de assinar (a Signature entra depois e não faz parte do
         // que o XSD do infDPS descreve). Assim um XML fora do schema é apontado
