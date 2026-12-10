@@ -312,7 +312,7 @@ abstract class AbstractDanfse extends DaCommon
             'ambiente_gerador' => $infNfse['ambGer'] ?? '',
             'tipo_ambiente' => $dps['tpAmb'] ?? $infNfse['ambGer'] ?? 2,
             'tipo_emitente' => $dps['tpEmit'] ?? '1',
-            'finalidade' => $dps['IBSCBS']['finNFSe'] ?? '0',
+            'finalidade' => $dps['finNFSe'] ?? $dps['IBSCBS']['finNFSe'] ?? '0',
 
             // Substituição (nota 7): a chave da nota substituída vai para as
             // informações complementares; a da substituta marca esta como
@@ -542,11 +542,11 @@ abstract class AbstractDanfse extends DaCommon
             ),
         ];
 
-        // Destinatário da operação — bloco próprio do DANFSe v2.0. Mora dentro
-        // do grupo IBSCBS do DPS (é o adquirente para fins de IBS/CBS) e NÃO é
+        // Destinatário da operação — bloco próprio do DANFSe v2.0. Mora no DPS
+        // (dentro do grupo IBSCBS até a 1.01, é o adquirente para fins de IBS/CBS) e NÃO é
         // necessariamente o tomador do serviço: por isso ganha bloco separado no
         // modelo oficial. Repare que não há IM aqui, ao contrário dos demais.
-        $dest       = $dps['IBSCBS']['dest'] ?? [];
+        $dest       = $dps['dest'] ?? $dps['IBSCBS']['dest'] ?? [];
         $endDest    = $dest['end'] ?? [];
         $endNacDest = $endDest['endNac'] ?? $endDest['endExt'] ?? $endDest;
 
@@ -606,7 +606,8 @@ abstract class AbstractDanfse extends DaCommon
 
         // Lado DPS: o que foi declarado (CST/cClassTrib/indicador de operação).
         $dpsIbsCbs = $dps['IBSCBS'] ?? [];
-        $gIBSCBS   = $dpsIbsCbs['valores']['trib']['gIBSCBS'] ?? [];
+        $trib      = $dpsIbsCbs['valores']['trib'] ?? [];
+        $gIBSCBS   = $trib['gIBSCBS'] ?? [];
 
         $this->ibsCbs = [
             'presente' => [] !== $grupo,
@@ -614,8 +615,8 @@ abstract class AbstractDanfse extends DaCommon
                 $grupo['cLocalidadeIncid'] ?? '',
                 $grupo['xLocalidadeIncid'] ?? ''
             ),
-            'cst' => $gIBSCBS['CST'] ?? '',
-            'classificacao_tributaria' => $gIBSCBS['cClassTrib'] ?? '',
+            'cst' => $trib['CST'] ?? $gIBSCBS['CST'] ?? '',
+            'classificacao_tributaria' => $trib['cClassTrib'] ?? $gIBSCBS['cClassTrib'] ?? '',
             'base_calculo' => (float)($valores['vBC'] ?? 0),
             'aliquota_ibs_uf' => (float)($valores['uf']['pIBSUF'] ?? 0),
             'aliquota_ibs_mun' => (float)($valores['mun']['pIBSMun'] ?? 0),
@@ -651,7 +652,7 @@ abstract class AbstractDanfse extends DaCommon
             // do XML: vDescIncond + vCalcReeRepRes + vISSQN + vPIS + vCOFINS
             // (NT 008, item 2.4.5).
             'exclusoes_reducoes_bc' => $this->somaExclusoesReducoesBc($valores),
-            'valor_reembolso' => (float)($valores['vCalcReeRepRes'] ?? 0),
+            'valor_reembolso' => $this->valorReembolso($valores),
         ];
     }
 
@@ -671,10 +672,22 @@ abstract class AbstractDanfse extends DaCommon
         $valores = $this->servico['valores'] ?? [];
 
         return (float) ($valores['desconto_incondicionado'] ?? 0)
-            + (float) ($valoresIbsCbs['vCalcReeRepRes'] ?? 0)
+            + $this->valorReembolso($valoresIbsCbs)
             + (float) ($valores['iss'] ?? 0)
             + (float) ($valores['pis'] ?? 0)
             + (float) ($valores['cofins'] ?? 0);
+    }
+
+    /**
+     * Reembolsos, repasses e ressarcimentos fora da base do IBS/CBS.
+     *
+     * @param array $valoresIbsCbs Grupo `infNFSe/IBSCBS/valores`
+     * @return float
+     */
+    private function valorReembolso(array $valoresIbsCbs)
+    {
+        // A 1.02 renomeou vCalcReeRepRes para vCalcAjusteBCIBSCBS.
+        return (float) ($valoresIbsCbs['vCalcAjusteBCIBSCBS'] ?? $valoresIbsCbs['vCalcReeRepRes'] ?? 0);
     }
 
     /**
@@ -2457,7 +2470,8 @@ abstract class AbstractDanfse extends DaCommon
      */
     protected function urlConsultaPublica()
     {
-        $chave = filter_var($this->infNfse['chave_acesso'] ?? '', FILTER_SANITIZE_NUMBER_INT);
+        // Na 1.02 a chave pode ter letras antes do dígito final: só o prefixo do Id sai.
+        $chave = preg_replace('/^NFS/', '', (string) ($this->infNfse['chave_acesso'] ?? ''));
 
         return 'https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=' . $chave;
     }

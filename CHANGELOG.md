@@ -8,6 +8,20 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 > **Nota sobre o histórico.** Este arquivo começa na `3.3.0`. As versões anteriores (24 tags, de `1.0.0` a `3.2.4`) não tinham changelog escrito e não serão reconstruídas a partir do log do Git.
 
+## [Não lançado]
+
+### Adicionado
+
+- **Suporte opcional ao leiaute 1.02**, mantendo **1.01 como padrão**. `Dps` reposiciona `finNFSe`, `indDest`/`dest`, `xDescServ` e `CST`/`cClassTrib` conforme a versão; na 1.02, omite `indFinal`/`cIndOp` ausentes e `gIBSCBS` sem filhos. O payload de IBS/CBS da 1.01 continua aceito, e os campos diretos em `infDPS` permitem gerar a 1.02 sem o grupo.
+- **Comércio exterior na 1.02**: `nFatura`, `vFatura` e `nContCambio` opcionais, `nDUIMP`/`nDUE` no lugar de `nDI`/`nRE`, sem `vServMoeda`.
+- **Configuração `versao` em `Tools`/`RestCurl`**: `1.02` seleciona as novas URLs nacionais da SEFIN nos dois ambientes. ADN, Emissor Nacional e overrides municipais mantêm o comportamento anterior.
+- **XSDs oficiais 1.02**, copiados sem alterações do pacote `esquemas-xsd-v1.02-20261208`, e testes locais de DPS nacional, comércio exterior, cancelamento e seleção de URLs.
+- **DANFSe local da 1.02**: lê `finNFSe`, `dest`, `CST`/`cClassTrib` e o valor de reembolso nas novas posições e mantém as letras da chave de acesso no QR Code.
+
+### Documentação
+
+- README explica como combinar `$config->versao` e `$std->version`, os campos aceitos e o escopo do suporte à 1.02.
+
 ## [3.5.0] — 2026-10-13
 
 ### ⚠️ Requer atenção

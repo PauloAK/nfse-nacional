@@ -12,6 +12,32 @@ Este é um **fork mantido pela [Quantum Tecnology](https://github.com/Quantum-Te
 
 Além de tudo que já existia no pacote original, esta versão adiciona:
 
+### 📐 Leiaute 1.02 (opcional)
+
+O padrão continua sendo **1.01**. Para usar o leiaute **1.02**, informe a mesma versão, como string, na configuração de `Tools`/`RestCurl` e no payload da DPS ou do pedido de cancelamento:
+
+```php
+$config->versao = '1.02'; // No objeto de configuração, antes de convertê-lo para JSON.
+$std->version = '1.02';   // No payload passado a Dps ou a cancelaNfse().
+```
+
+`versao` seleciona as URLs da SEFIN para emissão, consulta e cancelamento; `version` seleciona a estrutura e a versão declarada no XML. Uma opção não altera a outra. Sem essas opções, ambas permanecem em `1.01`.
+
+| Ambiente | URL base da SEFIN para 1.02 |
+|---|---|
+| Produção | `https://sefin.nfse.gov.br/v2` |
+| Homologação | `https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional` |
+
+As URLs do ADN e do Emissor Nacional permanecem iguais. Os overrides municipais em `storage/prefeituras.json` continuam tendo precedência na emissão e no cancelamento.
+
+O payload de IBS/CBS mantém o formato da 1.01: `infDPS->IBSCBS->finNFSe`, `infDPS->IBSCBS->indDest`, `infDPS->IBSCBS->dest` e `infDPS->IBSCBS->valores->trib->gIBSCBS->{CST,cClassTrib}`. Na 1.02, o gerador posiciona `finNFSe`, `indDest` e `dest` diretamente em `infDPS`, e `CST`/`cClassTrib` em `IBSCBS/valores/trib`. O XML só contém `gIBSCBS` quando há `cCredPres`, `gTribRegular` ou `gDif` preenchidos. `indFinal` e `cIndOp` são emitidos apenas quando informados; as regras tributárias continuam sendo responsabilidade da integração.
+
+Na 1.02, também é possível preencher `infDPS->finNFSe`, `infDPS->indDest` e `infDPS->dest` diretamente, inclusive sem `IBSCBS`. Os campos diretos têm precedência sobre os do grupo. `finNFSe` e `indDest` são obrigatórios no XML 1.02.
+
+Em `serv->comExt`, a 1.02 aceita `nFatura`, `vFatura` e `nContCambio` opcionais, usa `nDUIMP`/`nDUE` no lugar de `nDI`/`nRE` e não emite `vServMoeda`. Informe os novos campos explicitamente: os antigos não são convertidos. A ordem de `cServ` também acompanha o XSD selecionado.
+
+Os XSDs oficiais do pacote `esquemas-xsd-v1.02-20261208` estão em `storage/schemes/1.02/`, sem alterações. Este suporte cobre as mudanças acima, o pedido de cancelamento e a leitura da nota no DANFSe local; não implementa todos os novos grupos da NT 009. Os grupos `imovel` e `gReeRepRes` continuam no formato da 1.01 e são recusados na validação pelo XSD 1.02. `regApIBSCBSSN` e `cAtvSN` ainda não constam desses XSDs.
+
 ### 🏛️ Destaque de IBS/CBS (Reforma Tributária — EC 132/2023)
 O grupo `<IBSCBS>` do DPS é gerado a partir de `$std->infDPS->IBSCBS`.
 
@@ -61,9 +87,9 @@ Situação em **13/10/2026**. Os itens com ⏳ ainda não estão em vigor.
 
 > ⚠️ **As datas da Reforma já mudaram mais de uma vez.** A obrigatoriedade do `<IBSCBS>` era 01/08/2026 e foi para 01/10/2026 com a NT 009 v1.01 e o Ato Conjunto nº 4. Confirme sempre no [portal da NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica).
 
-#### 🔭 Previsto no leiaute v1.04, ainda não implementado
+#### 🔭 Pendências da revisão de 13/10/2026
 
-Estes campos estão no Anexo VI v1.04.01, que consolida as NT 005, 007 e 009, mas **não** nos XSDs oficiais publicados (nem no de produção, nem no de produção restrita de 27/07/2026). Entram no pacote quando o schema sair: implementar só pelo PDF da NT é chute, e o leiaute ainda muda (a NT 009 tem regras "tachadas, em evolução").
+A lista abaixo registra as pendências levantadas em 13/10/2026. Para o suporte posterior à 1.02, veja [Leiaute 1.02](#-leiaute-102-opcional). Esses campos estavam no Anexo VI v1.04.01, que consolida as NT 005, 007 e 009, mas **não** nos XSDs oficiais disponíveis à época (nem no de produção, nem no de produção restrita de 27/07/2026). A implementação depende dos schemas publicados: implementar só pelo PDF da NT é chute, e o leiaute ainda muda (a NT 009 tem regras "tachadas, em evolução").
 
 | Campo / grupo | Para quê | NT |
 |---|---|---|
@@ -78,7 +104,7 @@ Estes campos estão no Anexo VI v1.04.01, que consolida as NT 005, 007 e 009, ma
 | `vAjusteBCIBSCBSComExt` e o grupo `comExt` | operações com o exterior | 009 (2.12–2.13) |
 | grupo de condomínios | operações de condomínio | 009 (2.15) |
 
-Pontos que **mudam estrutura** e por isso aguardam os novos schemas: `finNFSe` sai de `IBSCBS/finNFSe` e vai para `infDPS/finNFSe` (`0` regular, `1` crédito, `2` débito); `indDest`/`dest` sobem para `infDPS` (2.11); `CST`/`cClassTrib` são reposicionados (2.16); `indFinal` é reinserido (2.5); e o grupo `imovel` é redesenhado em `cMun` + `gLocacao` + `gUnidImob` (2.6). O `verCalcIBSCBS` (2.9) só aparece na NFS-e devolvida, não no DPS.
+Mudanças estruturais identificadas naquela revisão (as de `finNFSe`, `indDest`/`dest`, `CST`/`cClassTrib` e `indFinal` já são tratadas no suporte à 1.02 acima): `finNFSe` sai de `IBSCBS/finNFSe` e vai para `infDPS/finNFSe` (`0` regular, `1` crédito, `2` débito); `indDest`/`dest` sobem para `infDPS` (2.11); `CST`/`cClassTrib` são reposicionados (2.16); `indFinal` é reinserido (2.5); e o grupo `imovel` é redesenhado em `cMun` + `gLocacao` + `gUnidImob` (2.6). O `verCalcIBSCBS` (2.9) só aparece na NFS-e devolvida, não no DPS.
 
 ### 📋 Conformidade com as Notas Técnicas
 
@@ -191,7 +217,7 @@ if ($erros = $dps->validate($xml)) {   // [] quando válido
 $dps->getErrors();  // campos obrigatórios que ficaram vazios na montagem
 ```
 
-O XSD é escolhido pela versão declarada no próprio XML (`<DPS versao="...">`), então a convivência de v1.01 e futuras v1.04 funciona sem configuração. Se o schema de uma versão não estiver no pacote, a emissão **não é bloqueada** — mesma decisão do sped-nfe. Para desligar: `$tools->setValidateSchema(false)`.
+O XSD é escolhido pela versão declarada no próprio XML (`<DPS versao="...">`), então a validação de v1.01 e v1.02 funciona sem configuração adicional. Se o schema de uma versão não estiver no pacote, a emissão **não é bloqueada** — mesma decisão do sped-nfe. Para desligar: `$tools->setValidateSchema(false)`.
 
 ### 🛡️ Validação que falha cedo e com mensagem clara
 - **`cTribNac` obrigatório (6 dígitos)** é validado na montagem do DPS. Antes, um valor ausente gerava uma tag `<cTribNac/>` vazia e a SEFAZ rejeitava com **`L2103`** (XML fora do schema) — erro difícil de diagnosticar. Agora você recebe uma `InvalidArgumentException` clara, **antes** de assinar e transmitir.
