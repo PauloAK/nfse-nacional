@@ -565,10 +565,10 @@ abstract class AbstractDanfse extends DaCommon
             'codigo_municipio' => $endNacDest['cMun'] ?? '',
             'cep' => $endNacDest['CEP'] ?? $endNacDest['cEndPost'] ?? '',
             'endereco' => [
-                'logradouro' => $endNacDest['xLgr'] ?? '',
-                'numero' => $endNacDest['nro'] ?? '',
-                'complemento' => $endNacDest['xCpl'] ?? '',
-                'bairro' => $endNacDest['xBairro'] ?? '',
+                'logradouro' => $endDest['xLgr'] ?? '',
+                'numero' => $endDest['nro'] ?? '',
+                'complemento' => $endDest['xCpl'] ?? '',
+                'bairro' => $endDest['xBairro'] ?? '',
             ],
         ];
 

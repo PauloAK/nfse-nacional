@@ -2033,9 +2033,7 @@ class Dps implements DpsInterface
         if (!empty($dps)) {
             $this->std = $this->propertiesToLower($dps);
 
-            if (empty($this->std->version)) {
-                $this->std->version = '1.01';
-            }
+            $this->std->version = (string) ($this->std->version ?? '') ?: '1.01';
             // $ver = str_replace('.', '_', $this->std->version);
             // $this->jsonschema = realpath("../storage/jsonSchemes/v$ver/rps.schema");
             // $this->validInputData();

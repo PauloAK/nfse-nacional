@@ -233,8 +233,10 @@ final class DanfseV2Test extends TestCase
         // direto do fluxo de conteúdo: o FPDF escreve "BT x y Td (texto) Tj ET".
         $conteudo = '';
 
-        preg_match_all('#stream?
-(.*?)?
+        preg_match_all('#stream
+?
+(.*?)
+?
 endstream#s', $pdf, $fluxos);
 
         foreach ($fluxos[1] as $fluxo) {
@@ -483,7 +485,7 @@ endstream#s', $pdf, $fluxos);
             '<indDest>0</indDest>'                                             => '',
             '<gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS>' => '<CST>000</CST><cClassTrib>000001</cClassTrib>',
             '<vBC>'                                                            => '<vCalcAjusteBCIBSCBS>12.34</vCalcAjusteBCIBSCBS><vBC>',
-            '</toma><serv>'                                                    => '</toma><indDest>1</indDest><dest><CPF>12345678909</CPF><xNome>DESTINATARIO</xNome></dest><serv>',
+            '</toma><serv>'                                                    => '</toma><indDest>1</indDest><dest><CPF>12345678909</CPF><xNome>DESTINATARIO</xNome><end><endNac><cMun>3170206</cMun><CEP>38400000</CEP></endNac><xLgr>RUA DO DESTINO</xLgr><nro>80</nro><xBairro>CENTRO</xBairro></end></dest><serv>',
         ]);
         $danfse = new DanfseSimples($xml);
         $dados  = $danfse->dadosDaNota();
@@ -494,6 +496,7 @@ endstream#s', $pdf, $fluxos);
         $this->assertSame('000', $dados['ibsCbs']['cst']);
         $this->assertSame('000001', $dados['ibsCbs']['classificacao_tributaria']);
         $this->assertSame('DESTINATARIO', $dados['destinatario']['razao_social']);
+        $this->assertSame('RUA DO DESTINO', $dados['destinatario']['endereco']['logradouro']);
         $this->assertStringEndsWith(
             '&chave=' . $chave,
             (new \ReflectionMethod($danfse, 'urlConsultaPublica'))->invoke($danfse)

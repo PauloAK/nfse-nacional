@@ -18,6 +18,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - **XSDs oficiais 1.02**, copiados sem alterações do pacote `esquemas-xsd-v1.02-20261208`, e testes locais de DPS nacional, comércio exterior, cancelamento e seleção de URLs.
 - **DANFSe local da 1.02**: lê `finNFSe`, `dest`, `CST`/`cClassTrib` e o valor de reembolso nas novas posições e mantém as letras da chave de acesso no QR Code.
 
+### Corrigido
+
+- **Endereço do destinatário no DANFSe local.** Rua, número, complemento e bairro saíam em branco: eram lidos de `dest/end/endNac`, mas ficam em `dest/end`.
+
 ### Documentação
 
 - README explica como combinar `$config->versao` e `$std->version`, os campos aceitos e o escopo do suporte à 1.02.
