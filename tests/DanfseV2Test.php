@@ -233,10 +233,8 @@ final class DanfseV2Test extends TestCase
         // direto do fluxo de conteúdo: o FPDF escreve "BT x y Td (texto) Tj ET".
         $conteudo = '';
 
-        preg_match_all('#stream
-?
-(.*?)
-?
+        preg_match_all('#stream?
+(.*?)?
 endstream#s', $pdf, $fluxos);
 
         foreach ($fluxos[1] as $fluxo) {
